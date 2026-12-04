@@ -1,0 +1,25 @@
+import { api } from '../api.js';
+import { html, raw, mount, $, icon, badge, ago, fmtDate, empty, skeleton, drawChart, chartColors, CAT_COLORS } from '../ui.js';
+
+export async function adminDashboard(el, { ctx }) {
+  mount(el, skeleton(8));
+  const d = await api.get('/dashboard');
+  const t = d.totals, a = d.attention;
+  const stat = (k, v, cls = '', href = '', sub = '') => html`<a ${raw(href ? `href="#/${href}"` : '')} class="card stat ${cls}" style="display:block;color:inherit;text-decoration:none"><div class="k">${k}</div><div class="v">${v}</div>${sub ? html`<div class="d">${sub}</div>` : ''}</a>`;
+  mount(el, html`<div class="top"><div><h1>Overview</h1><p class="sub">Platform status across all departments</p></div><div class="row"><a class="btn sec" href="#/analytics">${icon('chart')} Analytics</a><a class="btn" href="#/intelligence">${icon('brain')} Intelligence Centre</a></div></div>
+  ${a.pendingAnalysis ? html`<div class="alert warn">${a.pendingAnalysis} complaint${a.pendingAnalysis > 1 ? 's have' : ' has'} not been analysed (intelligence service was unavailable). Open a complaint and choose “Re-run analysis”.</div>` : ''}
+  ${d.users.pendingOfficers ? html`<div class="alert info">${d.users.pendingOfficers} officer account${d.users.pendingOfficers > 1 ? 's are' : ' is'} awaiting approval. <a href="#/users">Review</a></div>` : ''}
+  <div class="grid g4">${stat('Total complaints', t.all, '', 'complaints')}${stat('Awaiting assignment', t['Under Review'], t['Under Review'] ? 'warn' : '', 'complaints?status=Under%20Review')}${stat('In progress', t.Assigned + t['In Progress'] + t.Reopened, '', 'complaints?open=true', `${t.Assigned} assigned · ${t['In Progress']} working`)}${stat('Resolved', t.Resolved, 'good', 'complaints?status=Resolved', `${d.resolution.rate}% resolution rate`)}</div>
+  <div class="grid g4" style="margin-top:16px">${stat('Critical priority', a.critical, a.critical ? 'bad' : '', 'complaints?priority=Critical&open=true')}${stat('High priority', a.high, a.high ? 'warn' : '', 'complaints?priority=High&open=true')}${stat('Overdue', a.overdue, a.overdue ? 'bad' : '', 'complaints?overdue=true')}${stat('Duplicates to review', a.duplicatesToReview, a.duplicatesToReview ? 'warn' : '', 'complaints?duplicates=true')}</div>
+  <div class="grid g4" style="margin-top:16px">${stat('Citizens', d.users.citizens)}${stat('Active officers', d.users.officers, '', 'users')}${stat('Rejected', t.Rejected)}${stat('Avg. resolution', d.resolution.avgDays != null ? d.resolution.avgDays + ' d' : '—', '', '', d.resolution.avgRating != null ? `Citizen rating ${d.resolution.avgRating}/5` : '')}</div>
+  <div class="grid g-main" style="margin-top:16px"><div class="card"><div class="card-h"><h3>Needs attention</h3><a class="small" href="#/complaints?priority=Critical">View all</a></div>
+    ${d.urgent.length ? html`<div class="tbl-wrap"><table><tbody>${d.urgent.map((r) => html`<tr class="click" data-go="${r.id}"><td><div class="t">${r.title}</div><div class="s">${r.id} · ${r.department || 'Unrouted'}</div></td><td>${badge(r.status)}</td><td>${badge(r.priority)}</td><td>${r.overdue ? badge('Overdue') : badge(r.risk)}</td></tr>`)}</tbody></table></div>` : empty('All clear', 'No critical or overdue complaints right now.', 'check')}</div>
+  <div class="card"><h3>Category distribution</h3><div class="chart-box"><canvas id="cat"></canvas></div></div></div>
+  <div class="grid g-main" style="margin-top:16px"><div class="card"><h3>Department performance</h3><div class="tbl-wrap"><table><thead><tr><th>Department</th><th>Open</th><th>Resolved</th><th>Overdue</th><th>Avg. days</th></tr></thead><tbody>
+    ${d.departments.map((x) => html`<tr><td class="t">${x.name}</td><td>${x.open}</td><td>${x.resolved}</td><td>${x.overdue ? badge('High', '') && html`<span class="badge b-overdue">${x.overdue}</span>` : '0'}</td><td>${x.avgDays ?? '—'}</td></tr>`)}</tbody></table></div></div>
+  <div class="stack"><div class="card"><h3>Top areas by reports</h3>${d.areas.map((x) => html`<div class="factor"><div class="h"><span>${x.area}</span><span class="mono">${x.count}</span></div><div class="bar"><i style="width:${(x.count / d.areas[0].count) * 100}%"></i></div></div>`)}</div>
+  <div class="card"><h3>Recent activity</h3>${d.recentActivity.length ? d.recentActivity.map((x) => html`<div class="small" style="margin-bottom:8px"><strong>${x.actor || 'System'}</strong> · ${x.action}${x.entityId ? ' · ' + x.entityId : ''}<div class="muted">${ago(x.at)}</div></div>`) : html`<p class="muted small">No activity yet.</p>`}</div></div></div>`);
+  el.addEventListener('click', (e) => { const r = e.target.closest('tr[data-go]'); if (r) ctx.navigate('/complaint/' + r.dataset.go); });
+  const c = chartColors();
+  drawChart('cat', { type: 'doughnut', data: { labels: d.categories.map((x) => x.category), datasets: [{ data: d.categories.map((x) => x.count), backgroundColor: CAT_COLORS, borderWidth: 0 }] }, options: { cutout: '66%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, usePointStyle: true, font: { size: 11 } } } } } });
+}
