@@ -2,7 +2,7 @@
 services:
   - type: web
     name: civiclens-api
-    runtime: docker
+    runtime: node
     plan: free
     healthCheckPath: /api/health
     envVars:
